@@ -13,6 +13,13 @@
 #define DPDiaBrowserUseStatus    "NavigationBar.BrowserUseNavigationStatusView"
 #define DPDiaPaneBrowserUseStat  "NavigationBar.PaneBrowserUseNavigationStatusView"
 
+static const char *const DPOptionalAIControlNames[] = {
+    DPDiaTabSuggestionPill, DPDiaTabBrowserUseButton, DPDiaTabBrowserUseCtrls,
+    DPDiaBrowserUseStatus, DPDiaPaneBrowserUseStat,
+};
+static Class DPOptionalAIControls[sizeof DPOptionalAIControlNames / sizeof *DPOptionalAIControlNames];
+static Class DPAIPaneControls;
+
 BOOL DPIsAITitle(NSString *title) {
     if (![title isKindOfClass:NSString.class] || [title hasPrefix:@"Chat with Support"]) return NO;
     static NSSet<NSString *> *titles;
@@ -35,7 +42,7 @@ static BOOL DPIsAIIvarChild(NSView *view) {
         "browserUseButton", "browserUseControl", "browserUseSessionControls", "scheduleButton", "appSuggestionPill", NULL
     };
     for (NSView *up = view.superview; up; up = up.superview) {
-        if (!DPIsKind(up, DPDiaAddressField) && !DPIsKind(up, DPDiaTabPaneControls)) continue;
+        if (!DPIsKind(up, DPDiaAddressField) && !(DPAIPaneControls && [up isKindOfClass:DPAIPaneControls])) continue;
         for (const char *const *name = names; *name; name++) {
             void **slot = DPIvar(up, *name);
             if (slot && *slot == (__bridge void *)view) return YES;
@@ -46,12 +53,14 @@ static BOOL DPIsAIIvarChild(NSView *view) {
 }
 
 static BOOL DPIsAIView(NSView *view) {
-    return DPIsChatButton(view) || DPIsKind(view, DPDiaLibraryButton) || DPIsKind(view, DPDiaLibraryCell)
+    if (DPIsChatButton(view) || DPIsKind(view, DPDiaLibraryButton) || DPIsKind(view, DPDiaLibraryCell)
         || DPIsKind(view, DPDiaSkillsSuggestions) || DPIsKind(view, DPDiaPersonalizeButton) || DPIsKind(view, DPDiaChatUsage)
-        || DPIsKind(view, DPDiaCapabilityButton) || DPIsKind(view, DPDiaTrialButton) || DPIsKind(view, DPDiaAppsUpsellBar)
-        || DPIsKind(view, DPDiaTabSuggestionPill) || DPIsKind(view, DPDiaTabBrowserUseButton)
-        || DPIsKind(view, DPDiaTabBrowserUseCtrls) || DPIsKind(view, DPDiaBrowserUseStatus)
-        || DPIsKind(view, DPDiaPaneBrowserUseStat) || DPIsAIIvarChild(view);
+        || DPIsKind(view, DPDiaCapabilityButton) || DPIsKind(view, DPDiaTrialButton) || DPIsKind(view, DPDiaAppsUpsellBar)) return YES;
+    for (size_t i = 0; i < sizeof DPOptionalAIControls / sizeof *DPOptionalAIControls; i++) {
+        Class cls = DPOptionalAIControls[i];
+        if (cls && [view isKindOfClass:cls]) return YES;
+    }
+    return DPIsAIIvarChild(view);
 }
 
 static void DPHost_layout(NSView *self, SEL _cmd) {
@@ -219,6 +228,10 @@ static void DPSyncAIMonitor(void) {
 }
 
 static void DPInstallTurnOffAI(void) {
+    // Resolve once: older Dia builds lack these classes, and Swift misses are expensive during layout.
+    DPAIPaneControls = objc_getClass(DPDiaTabPaneControls);
+    for (size_t i = 0; i < sizeof DPOptionalAIControls / sizeof *DPOptionalAIControls; i++)
+        DPOptionalAIControls[i] = objc_getClass(DPOptionalAIControlNames[i]);
     DPCutOffAIServers();
     DPAIItems = [NSHashTable weakObjectsHashTable];
     DPAIShortcuts = nil;
@@ -233,7 +246,7 @@ static void DPInstallTurnOffAI(void) {
     DPHook(DPDiaCapabilitiesToolbar, @selector(layout), (IMP)DPHost_layout);
     DPHook(DPDiaTabCardActions, @selector(layout), (IMP)DPHost_layout);
     DPHook(DPDiaAddressField, @selector(layout), (IMP)DPHost_layout);
-    if (objc_getClass(DPDiaTabPaneControls)) DPHook(DPDiaTabPaneControls, @selector(layout), (IMP)DPHost_layout);
+    DPHookClass(DPAIPaneControls, @selector(layout), (IMP)DPHost_layout);
     DPHook(DPDiaSettingsHeader, @selector(layout), (IMP)DPSettingsHeader_layout);
     DPHook(DPDiaPlaceholderText, @selector(placeholderAttributedString), (IMP)DPPlaceholder_get);
     DPHook(DPDiaChatSidebar, @selector(viewWillLayout), (IMP)DPChatSidebar_viewWillLayout);

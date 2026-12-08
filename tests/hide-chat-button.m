@@ -112,9 +112,39 @@ static _TtC13NavigationBar26NavigationBarCapsuleButton *makeAskCapsule(BOOL with
     return button;
 }
 
-int main(void) {
+static objc_hook_getClass DPPreviousClassLookup;
+static unsigned DPMissingPaneLookups;
+
+static BOOL DPCountMissingPaneLookup(const char *name, Class *cls) {
+    if (strcmp(name, DPDiaTabPaneControls) == 0 || strcmp(name, DPDiaTabSuggestionPill) == 0
+        || strcmp(name, DPDiaTabBrowserUseButton) == 0 || strcmp(name, DPDiaTabBrowserUseCtrls) == 0
+        || strcmp(name, DPDiaBrowserUseStatus) == 0 || strcmp(name, DPDiaPaneBrowserUseStat) == 0) DPMissingPaneLookups++;
+    return DPPreviousClassLookup(name, cls);
+}
+
+static void DPCheckMissingPaneClasses(void) {
+    objc_setHook_getClass(DPCountMissingPaneLookup, &DPPreviousClassLookup);
+    DPTurnOffAI.install();
+    unsigned installLookups = DPMissingPaneLookups;
+    check("class lookup hook sees optional pane classes missing at install", installLookups > 0);
+
+    NSView *root = [NSView new];
+    NSView *child = [NSView new];
+    [root addSubview:child];
+    for (NSUInteger i = 0; i < 100; i++) {
+        check("missing optional classes do not match ordinary views", !DPTurnOffAI.hides(child));
+    }
+    printf("Optional class lookups after install: %u\n", DPMissingPaneLookups - installLookups);
+    check("Turn Off AI never repeats missing optional class lookups during layout", DPMissingPaneLookups == installLookups);
+}
+
+int main(int argc, const char *argv[]) {
     @autoreleasepool {
         [NSApplication sharedApplication];
+        if (argc == 2 && strcmp(argv[1], "--missing-pane-classes") == 0) {
+            DPCheckMissingPaneClasses();
+            return failures ? 1 : 0;
+        }
 
         Class paneCls = DPRegisterDia161PaneControls();
         Class pillCls = DPRegisterClass(NSView.class, DPDiaTabSuggestionPill);

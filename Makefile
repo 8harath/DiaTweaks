@@ -677,6 +677,7 @@ check: build/diapatch build/diapatch-tests build/group-tabs build/mouse-back-for
 	build/show-address-field
 	build/destination-toggle-engine-name
 	build/hide-chat-button
+	build/hide-chat-button --missing-pane-classes
 	build/hide-connect-app-prompt
 	build/hide-peek-url-bar
 	build/hide-ntp-prompts
